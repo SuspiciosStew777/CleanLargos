@@ -273,7 +273,7 @@ namespace TrueSelfLargoMod
                 advDef.SlimeModules = vanillaLargo != null ? vanillaLargo.SlimeModules : def1.SlimeModules;
                 advDef.Sounds = vanillaLargo != null ? vanillaLargo.Sounds : def1.Sounds;
                 advDef.FavoriteToys = vanillaLargo != null ? vanillaLargo.FavoriteToys : def1.FavoriteToys;
-                SlimeAppearance baseVApp = vanillaLargo != null ? advDef.AppearancesDefault[0] : def1.AppearancesDefault[0]; SlimeAppearance advCustomApp = UnityEngine.Object.Instantiate(baseVApp); advCustomApp.name = "AdvContrast_" + advId; if (advCustomApp.Structures != null && advCustomApp.Structures.Length > 1) { var newStructs = new SlimeAppearanceStructure[advCustomApp.Structures.Length]; newStructs[0] = advCustomApp.Structures[0]; Material[] mat1 = (def1.AppearancesDefault[0].Structures != null && def1.AppearancesDefault[0].Structures.Length > 0) ? def1.AppearancesDefault[0].Structures[0].DefaultMaterials : null; Material[] mat2 = (def2.AppearancesDefault[0].Structures != null && def2.AppearancesDefault[0].Structures.Length > 0) ? def2.AppearancesDefault[0].Structures[0].DefaultMaterials : null; for (int k = 1; k < newStructs.Length; k++) { var st = new SlimeAppearanceStructure(advCustomApp.Structures[k]); Material[] targetMat = (k % 2 == 1) ? mat2 : mat1; if (targetMat != null && targetMat.Length > 0) st.DefaultMaterials = targetMat; newStructs[k] = st; } advCustomApp.Structures = newStructs; } advDef.AppearancesDefault = new SlimeAppearance[] { advCustomApp };
+                advDef.AppearancesDefault = vanillaLargo != null ? vanillaLargo.AppearancesDefault : def1.AppearancesDefault;
                 advDef.AppearancesDynamic = vanillaLargo != null ? vanillaLargo.AppearancesDynamic : def1.AppearancesDynamic;
 
                 List<SlimeEat.FoodGroup> groups = new List<SlimeEat.FoodGroup>(def1.Diet.MajorFoodGroups);
@@ -314,7 +314,7 @@ namespace TrueSelfLargoMod
                 if (app != null && vanillaLargo != null && vanillaLargo.AppearancesDefault != null && vanillaLargo.AppearancesDefault.Length > 0)
                 {
                     app.SlimeDefinition = vanillaLargo;
-                    app.Appearance = advDef.AppearancesDefault[0];
+                    app.Appearance = vanillaLargo.AppearancesDefault[0];
                 }
 
                 var fixer = advPrefab.AddComponent<SelfLargoFixer>();
