@@ -356,6 +356,96 @@ namespace TrueSelfLargoMod
             StartCoroutine(ApplyOnceRoutine());
         }
 
+        private static readonly Dictionary<string, SlimeAppearance> CachedContrastApps =
+            new Dictionary<string, SlimeAppearance>();
+
+        private static SlimeAppearance GetContrastAppearance(SlimeDefinition d1, SlimeDefinition d2, SlimeDefinition vLargo)
+        {
+            string key = d1.IdentifiableId + "_" + d2.IdentifiableId;
+            if (CachedContrastApps.TryGetValue(key, out SlimeAppearance cached) && cached != null)
+            {
+                return cached;
+            }
+
+            SlimeAppearance baseApp = vLargo.AppearancesDefault[0];
+            SlimeAppearance app1 = d1.AppearancesDefault[0];
+            SlimeAppearance app2 = d2.AppearancesDefault[0];
+
+            SlimeAppearance custom = UnityEngine.Object.Instantiate(baseApp);
+            custom.name = "Contrast_" + key;
+            custom.ColorPalette = app1.ColorPalette;
+
+            if (custom.Structures != null && custom.Structures.Length > 0)
+            {
+                var structs = new SlimeAppearanceStructure[custom.Structures.Length];
+                for (int i = 0; i < custom.Structures.Length; i++)
+                {
+                    var st = new SlimeAppearanceStructure(custom.Structures[i]);
+                    if (i == 0)
+                    {
+                        // Кожа тела берется строго от 1-го родителя (например, розовая)
+                        if (app1.Structures != null && app1.Structures.Length > 0 && app1.Structures[0].DefaultMaterials != null)
+                        {
+                            st.DefaultMaterials = app1.Structures[0].DefaultMaterials;
+                        }
+                    }
+                    else
+                    {
+                        // Весь декор (ушки, хвост, шипы, кристаллы, крылья, антенны) берется от 2-го родителя
+                        Material[] mat2 = null;
+                        if (app2.Structures != null && app2.Structures.Length > 1 && app2.Structures[1].DefaultMaterials != null && app2.Structures[1].DefaultMaterials.Length > 0)
+                        {
+                            mat2 = app2.Structures[1].DefaultMaterials;
+                        }
+                        else if (app2.Structures != null && app2.Structures.Length > 0 && app2.Structures[0].DefaultMaterials != null && app2.Structures[0].DefaultMaterials.Length > 0)
+                        {
+                            mat2 = app2.Structures[0].DefaultMaterials;
+                        }
+
+                        if (mat2 != null)
+                        {
+                            st.DefaultMaterials = mat2;
+                        }
+                    }
+                    structs[i] = st;
+                }
+                // Если один из родителей Фосфорный — принудительно добавляем его антенки и крылья поверх любых других аксессуаров
+                SlimeDefinition phosphorDef = (d1.IdentifiableId == Identifiable.Id.PHOSPHOR_SLIME) ? d1 :
+                                              (d2.IdentifiableId == Identifiable.Id.PHOSPHOR_SLIME ? d2 : null);
+
+                if (phosphorDef != null && phosphorDef.AppearancesDefault != null && phosphorDef.AppearancesDefault.Length > 0)
+                {
+                    SlimeAppearance pApp = phosphorDef.AppearancesDefault[0];
+                    if (pApp.Structures != null && pApp.Structures.Length > 1)
+                    {
+                        var structList = new List<SlimeAppearanceStructure>(structs);
+                        for (int p = 1; p < pApp.Structures.Length; p++)
+                        {
+                            var pStruct = pApp.Structures[p];
+                            if (pStruct == null || pStruct.Element == null) continue;
+
+                            bool alreadyHas = structList.Exists(existing => existing != null && existing.Element == pStruct.Element);
+                            if (!alreadyHas)
+                            {
+                                var addedStruct = new SlimeAppearanceStructure(pStruct);
+                                if (pStruct.DefaultMaterials != null && pStruct.DefaultMaterials.Length > 0)
+                                {
+                                    addedStruct.DefaultMaterials = pStruct.DefaultMaterials;
+                                }
+                                structList.Add(addedStruct);
+                            }
+                        }
+                        structs = structList.ToArray();
+                    }
+                }
+
+                custom.Structures = structs;
+            }
+
+            CachedContrastApps[key] = custom;
+            return custom;
+        }
+
         private IEnumerator ApplyOnceRoutine()
         {
             yield return null;
@@ -394,16 +484,10 @@ namespace TrueSelfLargoMod
                     SlimeDefinition vLargo = defs.GetLargoByBaseSlimes(d1, d2);
                     if (vLargo != null)
                     {
+                        SlimeAppearance contrastApp = GetContrastAppearance(d1, d2, vLargo);
                         app.SlimeDefinition = vLargo;
-                        app.Appearance = vLargo.AppearancesDefault[0];
+                        app.Appearance = contrastApp;
                         app.ApplyAppearance();
-                        yield return null;
-                        if (this == null) yield break;
-
-                        // Контрастная перекраска шипов/аксессуаров уже на готовых рендерах живого слайма (без клонирования ассетов!)
-                        var st1 = d1.AppearancesDefault[0].Structures;
-                        var st2 = d2.AppearancesDefault[0].Structures;
-                        Material mat1 = (st1 != null && st1.Length > 0 && st1[0].DefaultMaterials != null && st1[0].DefaultMaterials.Length > 0) ? st1[0].DefaultMaterials[0] : null; Material mat2 = (st2 != null && st2.Length > 0 && st2[0].DefaultMaterials != null && st2[0].DefaultMaterials.Length > 0) ? st2[0].DefaultMaterials[0] : null; var skinned = GetComponentsInChildren<SkinnedMeshRenderer>(true); if (skinned.Length > 0 && mat1 != null && skinned[0] != null) skinned[0].sharedMaterial = mat1; if (mat2 != null) { for (int i = 1; i < skinned.Length; i++) { if (skinned[i] != null) skinned[i].sharedMaterial = mat2; } var meshes = GetComponentsInChildren<MeshRenderer>(true); for (int i = 0; i < meshes.Length; i++) { if (meshes[i] != null) meshes[i].sharedMaterial = mat2; } }
                     }
                 }
             }
