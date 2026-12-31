@@ -356,23 +356,26 @@ namespace TrueSelfLargoMod
             StartCoroutine(ApplyOnceRoutine());
         }
 
-        private static readonly Dictionary<string, SlimeAppearance> CachedContrastApps =
-            new Dictionary<string, SlimeAppearance>();
+        private static SlimeAppearance GetActiveAppearance(SlimeDefinition def)
+        {
+            if (SceneContext.Instance != null && SceneContext.Instance.SlimeAppearanceDirector != null)
+            {
+                SlimeAppearance chosen = SceneContext.Instance.SlimeAppearanceDirector.GetChosenSlimeAppearance(def);
+                if (chosen != null) return chosen;
+            }
+            return (def.AppearancesDefault != null && def.AppearancesDefault.Length > 0) ? def.AppearancesDefault[0] : null;
+        }
 
         private static SlimeAppearance GetContrastAppearance(SlimeDefinition d1, SlimeDefinition d2, SlimeDefinition vLargo)
         {
-            string key = d1.IdentifiableId + "_" + d2.IdentifiableId;
-            if (CachedContrastApps.TryGetValue(key, out SlimeAppearance cached) && cached != null)
-            {
-                return cached;
-            }
+            SlimeAppearance baseApp = GetActiveAppearance(vLargo);
+            SlimeAppearance app1 = GetActiveAppearance(d1);
+            SlimeAppearance app2 = GetActiveAppearance(d2);
 
-            SlimeAppearance baseApp = vLargo.AppearancesDefault[0];
-            SlimeAppearance app1 = d1.AppearancesDefault[0];
-            SlimeAppearance app2 = d2.AppearancesDefault[0];
+            if (baseApp == null || app1 == null || app2 == null) return baseApp;
 
             SlimeAppearance custom = UnityEngine.Object.Instantiate(baseApp);
-            custom.name = "Contrast_" + key;
+            custom.name = "Contrast_" + d1.IdentifiableId + "_" + d2.IdentifiableId + "_" + app1.name + "_" + app2.name;
             custom.ColorPalette = app1.ColorPalette;
 
             if (custom.Structures != null && custom.Structures.Length > 0)
@@ -383,7 +386,6 @@ namespace TrueSelfLargoMod
                     var st = new SlimeAppearanceStructure(custom.Structures[i]);
                     if (i == 0)
                     {
-                        // Кожа тела берется строго от 1-го родителя (например, розовая)
                         if (app1.Structures != null && app1.Structures.Length > 0 && app1.Structures[0].DefaultMaterials != null)
                         {
                             st.DefaultMaterials = app1.Structures[0].DefaultMaterials;
@@ -391,7 +393,6 @@ namespace TrueSelfLargoMod
                     }
                     else
                     {
-                        // Весь декор (ушки, хвост, шипы, кристаллы, крылья, антенны) берется от 2-го родителя
                         Material[] mat2 = null;
                         if (app2.Structures != null && app2.Structures.Length > 1 && app2.Structures[1].DefaultMaterials != null && app2.Structures[1].DefaultMaterials.Length > 0)
                         {
@@ -409,14 +410,15 @@ namespace TrueSelfLargoMod
                     }
                     structs[i] = st;
                 }
-                // Если один из родителей Фосфорный — принудительно добавляем его антенки и крылья поверх любых других аксессуаров
+
+                // Принудительно добавляем антенки и крылья Фосфорного слайма (с учетом его текущего Тайного стиля)
                 SlimeDefinition phosphorDef = (d1.IdentifiableId == Identifiable.Id.PHOSPHOR_SLIME) ? d1 :
                                               (d2.IdentifiableId == Identifiable.Id.PHOSPHOR_SLIME ? d2 : null);
 
-                if (phosphorDef != null && phosphorDef.AppearancesDefault != null && phosphorDef.AppearancesDefault.Length > 0)
+                if (phosphorDef != null)
                 {
-                    SlimeAppearance pApp = phosphorDef.AppearancesDefault[0];
-                    if (pApp.Structures != null && pApp.Structures.Length > 1)
+                    SlimeAppearance pApp = GetActiveAppearance(phosphorDef);
+                    if (pApp != null && pApp.Structures != null && pApp.Structures.Length > 1)
                     {
                         var structList = new List<SlimeAppearanceStructure>(structs);
                         for (int p = 1; p < pApp.Structures.Length; p++)
@@ -442,15 +444,11 @@ namespace TrueSelfLargoMod
                 custom.Structures = structs;
             }
 
-            CachedContrastApps[key] = custom;
             return custom;
         }
 
-        private IEnumerator ApplyOnceRoutine()
+        public void RefreshAppearanceNow()
         {
-            yield return null;
-            if (this == null) yield break;
-
             var ident = GetComponent<Identifiable>();
             if (base1Id == Identifiable.Id.NONE && ident != null)
             {
@@ -474,9 +472,13 @@ namespace TrueSelfLargoMod
             {
                 if (base2Id == Identifiable.Id.NONE)
                 {
-                    app.SlimeDefinition = d1;
-                    app.Appearance = d1.AppearancesDefault[0];
-                    app.ApplyAppearance();
+                    SlimeAppearance chosen1 = GetActiveAppearance(d1);
+                    if (chosen1 != null)
+                    {
+                        app.SlimeDefinition = d1;
+                        app.Appearance = chosen1;
+                        app.ApplyAppearance();
+                    }
                 }
                 else
                 {
@@ -492,9 +494,104 @@ namespace TrueSelfLargoMod
                 }
             }
 
+            // Если один из родителей Фосфорный — добавляем крылья/антенки (если их нет) и красим ушки/хвост в активный фосфорный стиль
+            if (base2Id != Identifiable.Id.NONE && (base1Id == Identifiable.Id.PHOSPHOR_SLIME || base2Id == Identifiable.Id.PHOSPHOR_SLIME))
+            {
+                SlimeDefinition phosphorDef = defs.GetSlimeByIdentifiableId(Identifiable.Id.PHOSPHOR_SLIME);
+                SlimeAppearance phosphorApp = phosphorDef != null ? GetActiveAppearance(phosphorDef) : null;
+                Material phosphorMat = (phosphorApp != null && phosphorApp.Structures != null && phosphorApp.Structures.Length > 0 &&
+                                        phosphorApp.Structures[0].DefaultMaterials != null && phosphorApp.Structures[0].DefaultMaterials.Length > 0)
+                                        ? phosphorApp.Structures[0].DefaultMaterials[0] : null;
+
+                bool hasWings = false;
+                foreach (var r in GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    string n = r.gameObject.name.ToLower();
+                    string mn = "";
+                    if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) mn = smr.sharedMesh.name.ToLower();
+                    else if (r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null) mn = r.GetComponent<MeshFilter>().sharedMesh.name.ToLower();
+
+                    if (n.Contains("wing") || mn.Contains("wing") || n.Contains("ant") || mn.Contains("ant"))
+                    {
+                        hasWings = true;
+                    }
+
+                    if (phosphorMat != null && (n.Contains("ear") || mn.Contains("ear") || n.Contains("tail") || mn.Contains("tail")))
+                    {
+                        r.sharedMaterial = phosphorMat;
+                    }
+                }
+
+                if (!hasWings && transform.Find("CustomPhosphorParts") == null)
+                {
+                    GameObject pPrefab = GameContext.Instance.LookupDirector.GetPrefab(Identifiable.Id.PHOSPHOR_SLIME);
+                    if (pPrefab != null && phosphorDef != null)
+                    {
+                        GameObject tempPhosphor = UnityEngine.Object.Instantiate(pPrefab);
+                        var pAppComp = tempPhosphor.GetComponent<SlimeAppearanceApplicator>();
+                        if (pAppComp != null)
+                        {
+                            pAppComp.SlimeDefinition = phosphorDef;
+                            pAppComp.Appearance = phosphorApp;
+                            pAppComp.ApplyAppearance();
+                        }
+
+                        GameObject holder = new GameObject("CustomPhosphorParts");
+                        holder.transform.SetParent(transform, false);
+                        holder.transform.localPosition = Vector3.zero;
+                        holder.transform.localRotation = Quaternion.identity;
+                        holder.transform.localScale = Vector3.one;
+
+                        foreach (var r in tempPhosphor.GetComponentsInChildren<Renderer>(true))
+                        {
+                            if (r == null) continue;
+                            string n = r.gameObject.name.ToLower();
+                            string mn = "";
+                            if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) mn = smr.sharedMesh.name.ToLower();
+                            else if (r.GetComponent<MeshFilter>() != null && r.GetComponent<MeshFilter>().sharedMesh != null) mn = r.GetComponent<MeshFilter>().sharedMesh.name.ToLower();
+
+                            if (n.Contains("wing") || mn.Contains("wing") || n.Contains("ant") || mn.Contains("ant"))
+                            {
+                                GameObject partCopy = UnityEngine.Object.Instantiate(r.gameObject, holder.transform, true);
+                                partCopy.transform.position = transform.TransformPoint(tempPhosphor.transform.InverseTransformPoint(r.transform.position));
+                                partCopy.transform.rotation = transform.rotation * (Quaternion.Inverse(tempPhosphor.transform.rotation) * r.transform.rotation);
+                                partCopy.transform.localScale = r.transform.lossyScale;
+                            }
+                        }
+
+                        UnityEngine.Object.Destroy(tempPhosphor);
+                    }
+                }
+            }
+
             foreach (var r in GetComponentsInChildren<Renderer>(true))
             {
                 if (r != null) r.enabled = true;
+            }
+        }
+
+        private IEnumerator ApplyOnceRoutine()
+        {
+            yield return null;
+            if (this == null) yield break;
+            RefreshAppearanceNow();
+        }
+    }
+
+    // Автоматически обновляем внешность всех живых Чистых и Продвинутых ларго при переключении Тайного стиля на ранчо
+    [HarmonyPatch(typeof(SlimeAppearanceDirector), "UpdateChosenSlimeAppearance")]
+    public static class SecretStyleLiveUpdatePatch
+    {
+        public static void Postfix()
+        {
+            var allFixers = UnityEngine.Object.FindObjectsOfType<SelfLargoFixer>();
+            for (int i = 0; i < allFixers.Length; i++)
+            {
+                if (allFixers[i] != null)
+                {
+                    allFixers[i].RefreshAppearanceNow();
+                }
             }
         }
     }
