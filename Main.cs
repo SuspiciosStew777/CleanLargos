@@ -403,18 +403,7 @@ namespace TrueSelfLargoMod
                         // Контрастная перекраска шипов/аксессуаров уже на готовых рендерах живого слайма (без клонирования ассетов!)
                         var st1 = d1.AppearancesDefault[0].Structures;
                         var st2 = d2.AppearancesDefault[0].Structures;
-                        Material mat2 = (st2 != null && st2.Length > 0 && st2[0].DefaultMaterials != null && st2[0].DefaultMaterials.Length > 0)
-                            ? st2[0].DefaultMaterials[0]
-                            : null;
-
-                        if (mat2 != null)
-                        {
-                            var meshes = GetComponentsInChildren<MeshRenderer>(true);
-                            for (int i = 0; i < meshes.Length; i++)
-                            {
-                                if (meshes[i] != null) meshes[i].sharedMaterial = mat2;
-                            }
-                        }
+                        Material mat1 = (st1 != null && st1.Length > 0 && st1[0].DefaultMaterials != null && st1[0].DefaultMaterials.Length > 0) ? st1[0].DefaultMaterials[0] : null; Material mat2 = (st2 != null && st2.Length > 0 && st2[0].DefaultMaterials != null && st2[0].DefaultMaterials.Length > 0) ? st2[0].DefaultMaterials[0] : null; var skinned = GetComponentsInChildren<SkinnedMeshRenderer>(true); if (skinned.Length > 0 && mat1 != null && skinned[0] != null) skinned[0].sharedMaterial = mat1; if (mat2 != null) { for (int i = 1; i < skinned.Length; i++) { if (skinned[i] != null) skinned[i].sharedMaterial = mat2; } var meshes = GetComponentsInChildren<MeshRenderer>(true); for (int i = 0; i < meshes.Length; i++) { if (meshes[i] != null) meshes[i].sharedMaterial = mat2; } }
                     }
                 }
             }
