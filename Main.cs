@@ -263,7 +263,7 @@ namespace TrueSelfLargoMod
                 advDef.IdentifiableId = advId;
                 advDef.IsLargo = true;
                 advDef.CanLargofy = false;
-                advDef.BaseSlimes = new SlimeDefinition[] { def1, def2 };
+                advDef.BaseSlimes = new SlimeDefinition[0];
                 advDef.BaseModule = vanillaLargo != null ? vanillaLargo.BaseModule : def1.BaseModule;
                 advDef.SlimeModules = vanillaLargo != null ? vanillaLargo.SlimeModules : def1.SlimeModules;
                 advDef.Sounds = vanillaLargo != null ? vanillaLargo.Sounds : def1.Sounds;
