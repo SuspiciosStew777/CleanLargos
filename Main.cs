@@ -12,7 +12,6 @@ namespace TrueSelfLargoMod
 {
     public class Main : ModEntryPoint
     {
-        // Порядок в этом массиве определяет единое каноническое название и цвет пары (как в ванильной игре)
         public static readonly Identifiable.Id[] BaseSlimes = new Identifiable.Id[]
         {
             Identifiable.Id.PINK_SLIME,
@@ -116,7 +115,6 @@ namespace TrueSelfLargoMod
                 Identifiable.SLIME_CLASS.Add(cleanId);
             }
 
-            // Создаем 78 уникальных пар (i < j), чтобы порядок родителей не создавал дубликатов
             for (int i = 0; i < BaseSlimes.Length; i++)
             {
                 for (int j = i + 1; j < BaseSlimes.Length; j++)
@@ -180,7 +178,6 @@ namespace TrueSelfLargoMod
             string cleanWord = GetCleanWord(lang);
             string advWord = GetAdvWord(lang);
 
-            // 1. 13 Чистых ларго (масштаб 1.85)
             foreach (var pair in CleanSlimeMap)
             {
                 Identifiable.Id baseId = pair.Key;
@@ -244,7 +241,6 @@ namespace TrueSelfLargoMod
                     : cleanWord + " " + baseDef.Name + " Largo";
                 TranslationPatcher.AddActorTranslation("l." + cleanId.ToString().ToLower(), displayName);
             }
-            // 2. 78 Уникальных Продвинутых ларго (масштаб 2.15, оригинальная скомбинированная внешность ванильного ларго)
             foreach (var pair in AdvParentsMap)
             {
                 Identifiable.Id advId = pair.Key;
@@ -255,7 +251,6 @@ namespace TrueSelfLargoMod
                 SlimeDefinition def2 = defs.GetSlimeByIdentifiableId(base2);
                 if (def1 == null || def2 == null) continue;
 
-                // Берем ванильного ларго этой пары — у него уже есть оригинальные цвета и аксессуары обоих родителей!
                 SlimeDefinition vanillaLargo = defs.GetLargoByBaseSlimes(def1, def2);
                 GameObject sourcePrefab = vanillaLargo != null
                     ? GameContext.Instance.LookupDirector.GetPrefab(vanillaLargo.IdentifiableId)
@@ -306,7 +301,7 @@ namespace TrueSelfLargoMod
                 GameObject advPrefab = PrefabUtils.CopyPrefab(sourcePrefab);
                 advPrefab.name = "slime_" + advId;
                 advPrefab.GetComponent<Identifiable>().id = advId;
-                advPrefab.transform.localScale = Vector3.one * 2.15f; // +0.3 к размеру 1.85
+                advPrefab.transform.localScale = Vector3.one * 2.15f;
                 advPrefab.GetComponent<Vacuumable>().size = Vacuumable.Size.LARGE;
                 advPrefab.GetComponent<SlimeEat>().slimeDefinition = advDef;
 
@@ -335,22 +330,6 @@ namespace TrueSelfLargoMod
                     : advWord + " " + def1.Name + " " + def2.Name + " Largo";
                 TranslationPatcher.AddActorTranslation("l." + advId.ToString().ToLower(), advDisplayName);
             }
-
-            foreach (var baseId in BaseSlimes)
-            {
-                SlimeDefinition d = defs.GetSlimeByIdentifiableId(baseId);
-                if (d != null) d.Diet.RefreshEatMap(defs, d);
-            }
-            foreach (var cleanId in CleanSlimeMap.Values)
-            {
-                SlimeDefinition d = defs.GetSlimeByIdentifiableId(cleanId);
-                if (d != null) d.Diet.RefreshEatMap(defs, d);
-            }
-            foreach (var advId in AdvParentsMap.Keys)
-            {
-                SlimeDefinition d = defs.GetSlimeByIdentifiableId(advId);
-                if (d != null) d.Diet.RefreshEatMap(defs, d);
-            }
         }
     }
     public class SelfLargoFixer : MonoBehaviour
@@ -358,9 +337,13 @@ namespace TrueSelfLargoMod
         public Identifiable.Id base1Id;
         public Identifiable.Id base2Id;
         public bool makeFeral = false;
+        private bool initialized = false;
 
         private void Start()
         {
+            if (initialized) return;
+            initialized = true;
+
             if (makeFeral)
             {
                 SlimeFeral feral = GetComponent<SlimeFeral>();
@@ -370,15 +353,10 @@ namespace TrueSelfLargoMod
                 }
                 feral.SetFeral();
             }
-            StartCoroutine(EnsureValidVisuals());
+            StartCoroutine(ApplyOnceRoutine());
         }
 
-        private void OnEnable()
-        {
-            StartCoroutine(EnsureValidVisuals());
-        }
-
-        private IEnumerator EnsureValidVisuals()
+        private IEnumerator ApplyOnceRoutine()
         {
             yield return null;
             if (this == null) yield break;
@@ -398,25 +376,47 @@ namespace TrueSelfLargoMod
                 }
             }
 
-            var app = GetComponent<SlimeAppearanceApplicator>();
             SlimeDefinitions defs = GameContext.Instance.SlimeDefinitions;
-            SlimeDefinition visualDef = defs.GetSlimeByIdentifiableId(base1Id);
+            SlimeDefinition d1 = defs.GetSlimeByIdentifiableId(base1Id);
+            var app = GetComponent<SlimeAppearanceApplicator>();
 
-            if (base2Id != Identifiable.Id.NONE)
+            if (app != null && d1 != null)
             {
-                SlimeDefinition d1 = defs.GetSlimeByIdentifiableId(base1Id);
-                SlimeDefinition d2 = defs.GetSlimeByIdentifiableId(base2Id);
-                SlimeDefinition vLargo = defs.GetLargoByBaseSlimes(d1, d2);
-                if (vLargo != null) visualDef = vLargo;
-            }
+                if (base2Id == Identifiable.Id.NONE)
+                {
+                    app.SlimeDefinition = d1;
+                    app.Appearance = d1.AppearancesDefault[0];
+                    app.ApplyAppearance();
+                }
+                else
+                {
+                    SlimeDefinition d2 = defs.GetSlimeByIdentifiableId(base2Id);
+                    SlimeDefinition vLargo = defs.GetLargoByBaseSlimes(d1, d2);
+                    if (vLargo != null)
+                    {
+                        app.SlimeDefinition = vLargo;
+                        app.Appearance = vLargo.AppearancesDefault[0];
+                        app.ApplyAppearance();
+                        yield return null;
+                        if (this == null) yield break;
 
-            if (app != null && visualDef != null && visualDef.AppearancesDefault != null && visualDef.AppearancesDefault.Length > 0)
-            {
-                app.SlimeDefinition = visualDef;
-                app.Appearance = visualDef.AppearancesDefault[0];
-                app.ApplyAppearance();
-                yield return null;
-                if (this == null) yield break;
+                        // Контрастная перекраска шипов/аксессуаров уже на готовых рендерах живого слайма (без клонирования ассетов!)
+                        var st1 = d1.AppearancesDefault[0].Structures;
+                        var st2 = d2.AppearancesDefault[0].Structures;
+                        Material mat2 = (st2 != null && st2.Length > 0 && st2[0].DefaultMaterials != null && st2[0].DefaultMaterials.Length > 0)
+                            ? st2[0].DefaultMaterials[0]
+                            : null;
+
+                        if (mat2 != null)
+                        {
+                            var meshes = GetComponentsInChildren<MeshRenderer>(true);
+                            for (int i = 0; i < meshes.Length; i++)
+                            {
+                                if (meshes[i] != null) meshes[i].sharedMaterial = mat2;
+                            }
+                        }
+                    }
+                }
             }
 
             foreach (var r in GetComponentsInChildren<Renderer>(true))
@@ -429,60 +429,68 @@ namespace TrueSelfLargoMod
     [HarmonyPatch(typeof(SlimeDiet), "RefreshEatMap")]
     public static class CustomLargoDietPatch
     {
+        private static bool inProgress = false;
+
         public static void Postfix(SlimeDiet __instance, SlimeDefinition definition)
         {
-            if (definition == null) return;
-
-            if (!definition.IsLargo && Main.CleanSlimeMap.TryGetValue(definition.IdentifiableId, out Identifiable.Id cleanId))
+            if (inProgress || __instance == null || definition == null) return;
+            inProgress = true;
+            try
             {
-                if (definition.Diet.Produces != null && definition.Diet.Produces.Length > 0)
+                if (!definition.IsLargo && Main.CleanSlimeMap.TryGetValue(definition.IdentifiableId, out Identifiable.Id cleanId))
                 {
-                    Identifiable.Id ownPlort = definition.Diet.Produces[0];
-                    if (!__instance.EatMap.Exists(e => e.eats == ownPlort))
+                    if (definition.Diet.Produces != null && definition.Diet.Produces.Length > 0)
                     {
-                        __instance.EatMap.Add(new SlimeDiet.EatMapEntry
+                        Identifiable.Id ownPlort = definition.Diet.Produces[0];
+                        if (!__instance.EatMap.Exists(e => e.eats == ownPlort))
                         {
-                            eats = ownPlort,
-                            becomesId = cleanId,
-                            producesId = Identifiable.Id.NONE,
-                            isFavorite = false,
-                            minDrive = 0f
-                        });
+                            __instance.EatMap.Add(new SlimeDiet.EatMapEntry
+                            {
+                                eats = ownPlort,
+                                becomesId = cleanId,
+                                producesId = Identifiable.Id.NONE,
+                                isFavorite = false,
+                                minDrive = 0f
+                            });
+                        }
+                    }
+                }
+
+                if (Main.ReverseCleanMap.TryGetValue(definition.IdentifiableId, out Identifiable.Id base1))
+                {
+                    SlimeDefinitions defs = GameContext.Instance.SlimeDefinitions;
+                    foreach (var base2 in Main.BaseSlimes)
+                    {
+                        if (base1 == base2) continue;
+
+                        SlimeDefinition def2 = defs.GetSlimeByIdentifiableId(base2);
+                        if (def2 == null || def2.Diet.Produces == null || def2.Diet.Produces.Length == 0) continue;
+
+                        Identifiable.Id foreignPlort = def2.Diet.Produces[0];
+                        string canonicalKey = Main.GetCanonicalPairKey(base1, base2);
+
+                        if (Main.AdvLargoMap.TryGetValue(canonicalKey, out Identifiable.Id advId))
+                        {
+                            __instance.EatMap.RemoveAll(e => e.eats == foreignPlort);
+                            __instance.EatMap.Add(new SlimeDiet.EatMapEntry
+                            {
+                                eats = foreignPlort,
+                                becomesId = advId,
+                                producesId = Identifiable.Id.NONE,
+                                isFavorite = false,
+                                minDrive = 0f
+                            });
+                        }
                     }
                 }
             }
-
-            if (Main.ReverseCleanMap.TryGetValue(definition.IdentifiableId, out Identifiable.Id base1))
+            finally
             {
-                SlimeDefinitions defs = GameContext.Instance.SlimeDefinitions;
-                foreach (var base2 in Main.BaseSlimes)
-                {
-                    if (base1 == base2) continue;
-
-                    SlimeDefinition def2 = defs.GetSlimeByIdentifiableId(base2);
-                    if (def2 == null || def2.Diet.Produces == null || def2.Diet.Produces.Length == 0) continue;
-
-                    Identifiable.Id foreignPlort = def2.Diet.Produces[0];
-                    string canonicalKey = Main.GetCanonicalPairKey(base1, base2);
-
-                    if (Main.AdvLargoMap.TryGetValue(canonicalKey, out Identifiable.Id advId))
-                    {
-                        __instance.EatMap.RemoveAll(e => e.eats == foreignPlort);
-                        __instance.EatMap.Add(new SlimeDiet.EatMapEntry
-                        {
-                            eats = foreignPlort,
-                            becomesId = advId,
-                            producesId = Identifiable.Id.NONE,
-                            isFavorite = false,
-                            minDrive = 0f
-                        });
-                    }
-                }
+                inProgress = false;
             }
         }
     }
 
-    // Двойной выброс плортов и для Чистых ларго (2/4), и для Продвинутых ларго (по 2 плорта каждого родителя = 4/8)
     [HarmonyPatch]
     public static class NativeDoublePlortPatch
     {
@@ -493,12 +501,13 @@ namespace TrueSelfLargoMod
 
         static void Prefix(SlimeEat __instance, ref int count)
         {
-            if (__instance == null || __instance.slimeDefinition == null) return;
-            Identifiable.Id slimeId = __instance.slimeDefinition.IdentifiableId;
-
-            if (Main.ReverseCleanMap.ContainsKey(slimeId) || Main.AdvParentsMap.ContainsKey(slimeId))
+            if (__instance != null && __instance.slimeDefinition != null)
             {
-                count *= 2;
+                Identifiable.Id slimeId = __instance.slimeDefinition.IdentifiableId;
+                if (Main.ReverseCleanMap.ContainsKey(slimeId) || Main.AdvParentsMap.ContainsKey(slimeId))
+                {
+                    count *= 2;
+                }
             }
         }
     }
